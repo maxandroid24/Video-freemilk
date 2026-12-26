@@ -18,7 +18,7 @@ on:
       - "assets/**"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -93,3 +93,15 @@ jobs:
             build/voice.json
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" \
+            output/desi_batman_short.mp4 \
+            output/cover.png \
+            --title "Desi Batman Short #${{ github.run_number }}" \
+            --notes "Automated video build from commit ${GITHUB_SHA::7}." \
+            --latest

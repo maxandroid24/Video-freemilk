@@ -140,9 +140,10 @@ def build_score():
         acc = 1.0 if i % 4 == 0 else (0.65 if i % 2 == 0 else 0.35)
         if i % 8 in (3, 6):
             drums_x = noise_burst(0.12, 2400, 26) + 0.4 * boing(300, 180, 0.12, 26)
+            add(drums, t0, drums_x, 0.42 * acc)
         else:
-            drums_x = noise_burst(0.10, 900, 30) * 1.1 + 0.5 * boing(150, 60, 0.22, 14)
-        add(drums, t0, drums_x, 0.42 * acc)
+            add(drums, t0, noise_burst(0.10, 900, 30) * 1.1, 0.42 * acc)
+            add(drums, t0, 0.5 * boing(150, 60, 0.22, 14), 0.42 * acc)
         t0 += step
         i += 1
     # taiko roll building into 20s
