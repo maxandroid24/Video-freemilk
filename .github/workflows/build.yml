@@ -1,0 +1,95 @@
+name: Build Desi Batman short
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: "Scenes to render (comma separated: 1,2,3)"
+        default: "1,2,3"
+      use_ai_clips:
+        description: "Use assets/clips/sceneN.mp4 instead of the procedural scene when present (true/false)"
+        default: "true"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/build.yml"
+      - "requirements.txt"
+      - "assets/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Syntax check
+        run: python -m py_compile scripts/gfx.py scripts/chars.py scripts/captions.py scripts/render.py scripts/make_music.py scripts/voice.py scripts/build_scenes.py
+
+      - name: Fetch display fonts
+        continue-on-error: true
+        run: |
+          mkdir -p assets/fonts
+          curl -fsSL -o assets/fonts/Anton-Regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf || true
+          curl -fsSL -o assets/fonts/Poppins-ExtraBold.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-ExtraBold.ttf || true
+          ls -la assets/fonts || true
+
+      - name: Work dirs
+        run: mkdir -p build/vo build/scenes output
+
+      - name: Build score (numpy synthesis)
+        run: python scripts/make_music.py
+
+      - name: Voiceover (edge-tts) + mix
+        id: voice
+        continue-on-error: true
+        run: python scripts/voice.py
+
+      - name: Fallback audio (score only) if voice failed
+        if: steps.voice.outcome == 'failure'
+        run: |
+          echo "Voice failed - using score only"
+          ffmpeg -y -hide_banner -loglevel error -i build/score.wav -ar 48000 -ac 2 build/audio.wav
+
+      - name: Render scenes
+        env:
+          SCENES: ${{ github.event.inputs.scenes || '1,2,3' }}
+          USE_AI: ${{ github.event.inputs.use_ai_clips || 'true' }}
+        run: python scripts/build_scenes.py
+
+      - name: Assemble + captions check
+        run: python scripts/build_scenes.py --assemble-only
+
+      - name: Cover image
+        continue-on-error: true
+        run: python scripts/render.py --mode thumb --scene 1 --t 2.4 --out output/cover.png
+
+      - name: Probe output
+        run: ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate -of default=nw=1 output/desi_batman_short.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desi-batman-short
+          path: |
+            output/desi_batman_short.mp4
+            output/cover.png
+            build/voice.json
+          if-no-files-found: warn
+          retention-days: 30
